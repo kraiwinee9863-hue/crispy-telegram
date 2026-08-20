@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HAND MATH TRACK</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style> .mirror { transform: scaleX(-1); } </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between font-sans select-none">
+
+  <header class="text-center pt-6 pb-2">
+    <h1 class="text-3xl md:text-4xl font-extrabold text-rose-500 flex items-center justify-center gap-2">
+      <i class="fa-solid fa-hand"></i> HAND MATH TRACK
+    </h1>
+    <p class="text-xs md:text-sm text-slate-400 mt-1">เกมบวกเลขด้วยการชูนิ้วมือ ตรวจจับด้วย AI</p>
+  </header>
+
+  <main class="flex-1 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 md:p-6 shadow-2xl max-w-4xl w-full flex flex-col md:flex-row gap-6">
+      
+      <div class="relative w-full aspect-[4/3] bg-black rounded-2xl overflow-hidden flex items-center justify-center border border-slate-800 shadow-inner">
+        <video id="webcam" class="hidden" playsinline autoplay muted></video>
+        <canvas id="outputCanvas" class="w-full h-full object-cover mirror"></canvas>
+
+        <div id="camStatusOverlay" class="absolute inset-0 flex flex-col items-center justify-center p-6 bg-slate-950/95 text-center z-10 space-y-3">
+          <i id="camIcon" class="fa-solid fa-camera text-4xl text-rose-500"></i>
+          <p id="camStatusText" class="text-sm font-medium text-slate-300">คลิกปุ่มด้านล่างเพื่อเปิดใช้งานกล้อง</p>
+          <button id="enableCamBtn" type="button" class="bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold py-3 px-6 rounded-xl transition shadow-lg cursor-pointer flex items-center gap-2">
+            <i class="fa-solid fa-video"></i> เปิดกล้องถ่ายรูป
+          </button>
+        </div>
+
+        <div id="gameOverlay" class="absolute inset-x-0 top-4 flex justify-center hidden pointer-events-none z-20">
+          <div class="bg-slate-950/80 backdrop-blur-md border border-rose-500/50 px-6 py-3 rounded-2xl shadow-xl text-center">
+            <span id="mathQuestion" class="text-3xl md:text-5xl font-black text-rose-400 tracking-wider">0 + 0 = ?</span>
+          </div>
+        </div>
+
+        <div id="detectedCountDisplay" class="absolute bottom-4 left-4 bg-slate-950/80 border border-slate-700 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hidden z-20 backdrop-blur-sm">
+          นิ้วที่ตรวจจับได้: <span id="handFingerCount" class="text-rose-400 font-bold text-base ml-1">0</span>
+        </div>
+      </div>
+
+      <div class="w-full md:w-80 flex flex-col justify-between gap-4">
+        <div class="space-y-3">
+          <div class="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800/80 flex justify-between items-center">
+            <span class="text-slate-400 text-sm font-medium">คะแนนรวม</span>
+            <span id="scoreDisplay" class="text-2xl font-bold text-emerald-400">0</span>
+          </div>
+          <div class="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800/80 flex justify-between items-center">
+            <span class="text-slate-400 text-sm font-medium">Streak ต่อเนื่อง</span>
+            <span id="streakDisplay" class="text-xl font-bold text-orange-400">0 🔥</span>
+          </div>
+          <div class="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800/80 flex justify-between items-center">
+            <span class="text-slate-400 text-sm font-medium">เวลาที่เหลือ</span>
+            <span id="timerDisplay" class="text-xl font-bold text-rose-400">60s</span>
+          </div>
+
+          <div class="pt-1">
+            <label class="block text-xs text-slate-400 mb-1.5 font-medium">ระดับความยาก</label>
+            <select id="levelSelect" class="w-full bg-slate-950 border border-slate-700 text-slate-200 text-sm rounded-xl p-3 outline-none focus:border-rose-500 transition">
+              <option value="easy">ง่าย (ผลลัพธ์ไม่เกิน 5)</option>
+              <option value="medium" selected>ปานกลาง (ผลลัพธ์ไม่เกิน 10)</option>
+              <option value="hard">ยาก (ผลลัพธ์ไม่เกิน 15)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <button id="startBtn" type="button" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-bold py-3.5 rounded-xl transition shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-95 opacity-50 cursor-not-allowed" disabled>
+            <i class="fa-solid fa-play"></i> เริ่มเล่นเกม
+          </button>
+          <button id="leaderboardBtn" type="button" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-3 rounded-xl transition flex items-center justify-center gap-2 text-sm cursor-pointer active:scale-95">
+            <i class="fa-solid fa-trophy text-yellow-500"></i> ตารางคะแนนสูงสุด
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="saveScoreModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-6 space-y-4 text-center shadow-2xl">
+      <h3 class="text-xl font-bold text-slate-100">หมดเวลาการแข่งขัน!</h3>
+      <p class="text-sm text-slate-400">คุณทำคะแนนได้ทั้งหมด <br><span id="finalScore" class="text-3xl font-extrabold text-emerald-400 my-1 block">0</span> คะแนน</p>
+      
+      <input type="text" id="playerNameInput" placeholder="กรอกชื่อของคุณ" maxlength="20" class="w-full bg-slate-950 border border-slate-700 text-slate-100 rounded-xl p-3 text-center outline-none text-sm focus:border-rose-500">
+      <span id="saveStatusMsg" class="text-xs block min-h-[1rem]"></span>
+
+      <div class="flex gap-2">
+        <button id="closeModalBtn" type="button" class="w-1/2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2.5 rounded-xl text-sm transition">ข้าม</button>
+        <button id="confirmSaveScoreBtn" type="button" class="w-1/2 bg-rose-600 hover:bg-rose-500 text-white font-semibold py-2.5 rounded-xl text-sm transition">บันทึกคะแนน</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="leaderboardModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+        <h3 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+          <i class="fa-solid fa-trophy text-yellow-500"></i> ตารางคะแนนสูงสุด
+        </h3>
+        <button id="closeLeaderboardBtn" type="button" class="text-slate-400 hover:text-white p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div id="leaderboardContent" class="max-h-80 overflow-y-auto space-y-2 pr-1"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <script>
+    // ** ใส่ Web App URL จาก Google Apps Script ตรงนี้ **
+    const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxk8jcJ28ddODSutAB3QnKmMNdpDsmL2fTG4djlu1QsXWD4pZwPDw8NqfSwYlL7Q4Sy/exec";
+
+    var state = { score: 0, streak: 0, timeLeft: 60, isPlaying: false, currentAnswer: 0, difficulty: 'medium', timer: null, isProcessing: false, handsModel: null };
+
+    var DOM = {
+      webcam: document.getElementById('webcam'),
+      canvas: document.getElementById('outputCanvas'),
+      ctx: document.getElementById('outputCanvas').getContext('2d'),
+      camStatusOverlay: document.getElementById('camStatusOverlay'),
+      camStatusText: document.getElementById('camStatusText'),
+      camIcon: document.getElementById('camIcon'),
+      enableCamBtn: document.getElementById('enableCamBtn'),
+      gameOverlay: document.getElementById('gameOverlay'),
+      mathQuestion: document.getElementById('mathQuestion'),
+      handFingerCount: document.getElementById('handFingerCount'),
+      detectedCountDisplay: document.getElementById('detectedCountDisplay'),
+      scoreDisplay: document.getElementById('scoreDisplay'),
+      streakDisplay: document.getElementById('streakDisplay'),
+      timerDisplay: document.getElementById('timerDisplay'),
+      levelSelect: document.getElementById('levelSelect'),
+      startBtn: document.getElementById('startBtn'),
+      leaderboardBtn: document.getElementById('leaderboardBtn'),
+      saveScoreModal: document.getElementById('saveScoreModal'),
+      finalScore: document.getElementById('finalScore'),
+      playerNameInput: document.getElementById('playerNameInput'),
+      confirmSaveScoreBtn: document.getElementById('confirmSaveScoreBtn'),
+      closeModalBtn: document.getElementById('closeModalBtn'),
+      saveStatusMsg: document.getElementById('saveStatusMsg'),
+      leaderboardModal: document.getElementById('leaderboardModal'),
+      closeLeaderboardBtn: document.getElementById('closeLeaderboardBtn'),
+      leaderboardContent: document.getElementById('leaderboardContent')
+    };
+
+    DOM.canvas.width = 640;
+    DOM.canvas.height = 480;
+
+    DOM.enableCamBtn.onclick = requestCameraAccess;
+    DOM.startBtn.onclick = startGame;
+    DOM.leaderboardBtn.onclick = fetchLeaderboard;
+    DOM.closeModalBtn.onclick = function() { DOM.saveScoreModal.classList.add('hidden'); };
+    DOM.closeLeaderboardBtn.onclick = function() { DOM.leaderboardModal.classList.add('hidden'); };
+    DOM.confirmSaveScoreBtn.onclick = submitScoreToSheet;
+
+    async function requestCameraAccess() {
+      DOM.camIcon.className = "fa-solid fa-circle-notch fa-spin text-4xl text-rose-500";
+      DOM.camStatusText.textContent = "กำลังเชื่อมต่อกล้อง...";
+      DOM.enableCamBtn.classList.add('hidden');
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ 
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" } 
+        });
+        
+        DOM.webcam.srcObject = stream;
+        await DOM.webcam.play();
+        initMediaPipe();
+      } catch (err) {
+        DOM.camIcon.className = "fa-solid fa-video-slash text-4xl text-rose-500";
+        DOM.camStatusText.innerHTML = "ไม่สามารถเปิดกล้องได้: <b>" + err.message + "</b><br>โปรดกดอนุญาตสิทธิ์ใช้งานกล้องบนแถบเบราว์เซอร์";
+        DOM.enableCamBtn.classList.remove('hidden');
+        DOM.enableCamBtn.innerHTML = '<i class="fa-solid fa-rotate-right"></i> ลองใหม่อีกครั้ง';
+      }
+    }
+
+    function initMediaPipe() {
+      DOM.camStatusText.textContent = "กำลังเริ่มต้น AI ตรวจจับมือ...";
+
+      state.handsModel = new Hands({ 
+        locateFile: function(file) { 
+          return 'https://cdn.jsdelivr.net/npm/@mediapipe/hands/' + file; 
+        } 
+      });
+
+      state.handsModel.setOptions({ 
+        maxNumHands: 2, 
+        modelComplexity: 1, 
+        minDetectionConfidence: 0.5, 
+        minTrackingConfidence: 0.5 
+      });
+
+      state.handsModel.onResults(onResults);
+
+      var camera = new Camera(DOM.webcam, {
+        onFrame: async function() { 
+          if (DOM.webcam.readyState >= 2) {
+            await state.handsModel.send({ image: DOM.webcam }); 
+          }
+        },
+        width: 640, 
+        height: 480
+      });
+
+      camera.start().then(function() {
+        DOM.camStatusOverlay.classList.add('hidden');
+        DOM.startBtn.disabled = false;
+        DOM.startBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      });
+    }
+
+    function countFingers(landmarks, handedness) {
+      var count = 0;
+      var isRightHand = handedness === 'Right';
+
+      if (isRightHand) {
+        if (landmarks[4].x < landmarks[3].x) count++;
+      } else {
+        if (landmarks[4].x > landmarks[3].x) count++;
+      }
+
+      var fingerTips = [8, 12, 16, 20];
+      for (var i = 0; i < fingerTips.length; i++) {
+        var tip = fingerTips[i];
+        if (landmarks[tip].y < landmarks[tip - 2].y) {
+          count++;
+        }
+      }
+
+      return count;
+    }
+
+    function onResults(results) {
+      DOM.ctx.save();
+      DOM.ctx.clearRect(0, 0, DOM.canvas.width, DOM.canvas.height);
+      DOM.ctx.drawImage(results.image, 0, 0, DOM.canvas.width, DOM.canvas.height);
+
+      var totalFingers = 0;
+
+      if (results.multiHandLandmarks && results.multiHandedness) {
+        for (var i = 0; i < results.multiHandLandmarks.length; i++) {
+          var landmarks = results.multiHandLandmarks[i];
+          var handedness = results.multiHandedness[i].label;
+
+          drawConnectors(DOM.ctx, landmarks, HAND_CONNECTIONS, { color: '#10b981', lineWidth: 3 });
+          drawLandmarks(DOM.ctx, landmarks, { color: '#f43f5e', lineWidth: 1, radius: 3 });
+
+          totalFingers += countFingers(landmarks, handedness);
+        }
+      }
+      DOM.ctx.restore();
+
+      DOM.handFingerCount.textContent = totalFingers;
+
+      if (state.isPlaying && totalFingers === state.currentAnswer) {
+        handleCorrectAnswer();
+      }
+    }
+
+    function startGame() {
+      state.score = 0; state.streak = 0; state.timeLeft = 60; state.isPlaying = true;
+      state.difficulty = DOM.levelSelect.value;
+      DOM.scoreDisplay.textContent = '0'; DOM.streakDisplay.textContent = '0 🔥'; DOM.timerDisplay.textContent = '60s';
+      DOM.gameOverlay.classList.remove('hidden');
+      DOM.detectedCountDisplay.classList.remove('hidden');
+      generateQuestion();
+
+      if (state.timer) clearInterval(state.timer);
+      state.timer = setInterval(function() {
+        state.timeLeft--;
+        DOM.timerDisplay.textContent = state.timeLeft + 's';
+        if (state.timeLeft <= 0) endGame();
+      }, 1000);
+    }
+
+    function generateQuestion() {
+      var maxNum = state.difficulty === 'easy' ? 5 : (state.difficulty === 'medium' ? 10 : 15);
+      var num1 = Math.floor(Math.random() * (maxNum - 1)) + 1;
+      var num2 = Math.floor(Math.random() * (maxNum - num1)) + 1;
+      state.currentAnswer = num1 + num2;
+      DOM.mathQuestion.textContent = num1 + ' + ' + num2 + ' = ?';
+    }
+
+    function handleCorrectAnswer() {
+      if (state.isProcessing) return;
+      state.isProcessing = true;
+      state.score += 10 + (state.streak * 2);
+      state.streak++;
+      DOM.scoreDisplay.textContent = state.score;
+      DOM.streakDisplay.textContent = state.streak + ' 🔥';
+      
+      generateQuestion();
+      setTimeout(function() { state.isProcessing = false; }, 800);
+    }
+
+    function endGame() {
+      clearInterval(state.timer);
+      state.isPlaying = false;
+      DOM.gameOverlay.classList.add('hidden');
+      DOM.finalScore.textContent = state.score;
+      DOM.saveStatusMsg.textContent = '';
+      DOM.saveScoreModal.classList.remove('hidden');
+    }
+
+    async function submitScoreToSheet() {
+      var name = DOM.playerNameInput.value.trim();
+      if (!name) {
+        DOM.saveStatusMsg.textContent = 'กรุณาระบุชื่อของคุณ';
+        DOM.saveStatusMsg.className = 'text-xs text-center py-1 text-rose-400 block';
+        return;
+      }
+
+      DOM.confirmSaveScoreBtn.disabled = true;
+      DOM.confirmSaveScoreBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> บันทึก...';
+
+      try {
+        const response = await fetch(GAS_WEB_APP_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ playerName: name, score: state.score, level: state.difficulty, streak: state.streak })
+        });
+
+        DOM.saveStatusMsg.textContent = 'บันทึกคะแนนเรียบร้อยแล้ว!';
+        DOM.saveStatusMsg.className = 'text-xs text-center py-1 text-emerald-400 block';
+        setTimeout(function() {
+          DOM.saveScoreModal.classList.add('hidden');
+          DOM.confirmSaveScoreBtn.disabled = false;
+          DOM.confirmSaveScoreBtn.textContent = 'บันทึกคะแนน';
+        }, 1200);
+      } catch (err) {
+        DOM.saveStatusMsg.textContent = 'เกิดข้อผิดพลาดในการบันทึกคะแนน';
+        DOM.saveStatusMsg.className = 'text-xs text-center py-1 text-rose-400 block';
+        DOM.confirmSaveScoreBtn.disabled = false;
+        DOM.confirmSaveScoreBtn.textContent = 'บันทึกคะแนน';
+      }
+    }
+
+    async function fetchLeaderboard() {
+      DOM.leaderboardModal.classList.remove('hidden');
+      DOM.leaderboardContent.innerHTML = '<p class="text-center text-slate-400 py-4"><i class="fa-solid fa-spinner fa-spin"></i> กำลังโหลดข้อมูล...</p>';
+
+      try {
+        const res = await fetch(GAS_WEB_APP_URL);
+        const data = await res.json();
+
+        if (!data || data.length === 0) {
+          DOM.leaderboardContent.innerHTML = '<p class="text-center text-slate-400 py-4">ยังไม่มีข้อมูลคะแนน</p>';
+          return;
+        }
+
+        var html = '<div class="space-y-2">';
+        data.forEach(function(item, index) {
+          html += '<div class="flex items-center justify-between bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">' +
+            '<div class="flex items-center gap-3">' +
+              '<span class="font-bold text-sm ' + (index === 0 ? 'text-yellow-400' : 'text-slate-400') + '">#' + (index + 1) + '</span>' +
+              '<div>' +
+                '<p class="font-semibold text-slate-200 text-sm">' + item.name + '</p>' +
+                '<p class="text-[10px] text-slate-400">' + item.date + ' | ' + item.level + '</p>' +
+              '</div>' +
+            '</div>' +
+            '<div class="text-right">' +
+              '<p class="font-bold text-emerald-400 text-sm">' + item.score + ' <span class="text-[10px] text-slate-400">pts</span></p>' +
+            '</div>' +
+          '</div>';
+        });
+        html += '</div>';
+        DOM.leaderboardContent.innerHTML = html;
+      } catch (err) {
+        DOM.leaderboardContent.innerHTML = '<p class="text-center text-slate-400 py-4">ไม่สามารถดึงข้อมูลตารางคะแนนได้</p>';
+      }
+    }
+  </script>
+</body>
+</html>
